@@ -84,13 +84,13 @@ func DiagnosePod(pod *corev1.Pod) []PodDiagnosis {
 			}
 
 			// Append a PodDiagnosis:
+			// Reason = "ContainerNotReady"
 			diagnoses = append(diagnoses, PodDiagnosis{
 				PodName:       pod.Name,
 				ContainerName: containerStatus.Name,
 				Reason:        "ContainerNotReady",
 				Message:       "Container is running but not ready",
 			})
-			// Reason = "ContainerNotReady".
 		}
 
 	}

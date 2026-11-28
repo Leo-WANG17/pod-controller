@@ -145,11 +145,31 @@ func TestDiagnosePodUnschedulable(t *testing.T) {
 }
 
 func TestDiagnosePodReadiness(t *testing.T) {
-	// TODO: Construct Pod with Running container, Ready=false.
+	// Construct Pod with Running container, Ready=false.
+	pod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "not-ready-pod",
+		},
+		Status: corev1.PodStatus{
+			ContainerStatuses: []corev1.ContainerStatus{
+				{
+					Name:  "backend",
+					Ready: false,
+					State: corev1.ContainerState{
+						Running: &corev1.ContainerStateRunning{},
+					},
+				},
+			},
+		},
+	}
 
-	// TODO: Call DiagnosePod().
+	// Call DiagnosePod().
+	diagnoses := DiagnosePod(pod)
 
-	// TODO: Verify exactly one diagnosis.
+	// Verify exactly one diagnosis.
+	if len(diagnoses) != 1 {
+		t.Fatalf("expected 1 diagnosis, got %d", len(diagnoses))
+	}
 
 	// TODO: Verify Reason == "ContainerNotReady".
 }
