@@ -72,27 +72,26 @@ func DiagnosePod(pod *corev1.Pod) []PodDiagnosis {
 				Message:       message,
 			})
 		}
+	}
 
-		// Part 3: Readiness Diagnostics
-		for _, containerStatus := range pod.Status.ContainerStatuses {
+	// Readiness Diagnostics
+	for _, containerStatus := range pod.Status.ContainerStatuses {
 
-			// Verify the container is Running.
-			// Verify containerStatus.Ready == false.
-			if containerStatus.State.Running == nil ||
-				containerStatus.Ready {
-				continue
-			}
-
-			// Append a PodDiagnosis:
-			// Reason = "ContainerNotReady"
-			diagnoses = append(diagnoses, PodDiagnosis{
-				PodName:       pod.Name,
-				ContainerName: containerStatus.Name,
-				Reason:        "ContainerNotReady",
-				Message:       "Container is running but not ready",
-			})
+		// Verify the container is Running.
+		// Verify containerStatus.Ready == false.
+		if containerStatus.State.Running == nil ||
+			containerStatus.Ready {
+			continue
 		}
 
+		// Append a PodDiagnosis:
+		// Reason = "ContainerNotReady"
+		diagnoses = append(diagnoses, PodDiagnosis{
+			PodName:       pod.Name,
+			ContainerName: containerStatus.Name,
+			Reason:        "ContainerNotReady",
+			Message:       "Container is running but not ready",
+		})
 	}
 
 	return diagnoses

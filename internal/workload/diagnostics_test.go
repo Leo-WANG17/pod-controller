@@ -15,7 +15,8 @@ func TestDiagnosePodMultipleContainers(t *testing.T) {
 		Status: corev1.PodStatus{
 			ContainerStatuses: []corev1.ContainerStatus{
 				{
-					Name: "backend",
+					Name:  "backend",
+					Ready: true,
 					State: corev1.ContainerState{
 						Running: &corev1.ContainerStateRunning{},
 					},
@@ -162,7 +163,6 @@ func TestDiagnosePodReadiness(t *testing.T) {
 			},
 		},
 	}
-
 	// Call DiagnosePod().
 	diagnoses := DiagnosePod(pod)
 
@@ -171,5 +171,16 @@ func TestDiagnosePodReadiness(t *testing.T) {
 		t.Fatalf("expected 1 diagnosis, got %d", len(diagnoses))
 	}
 
-	// TODO: Verify Reason == "ContainerNotReady".
+	// Verify Reason == "ContainerNotReady".
+	if diagnoses[0].Reason != "ContainerNotReady" {
+		t.Errorf("expected ContainerNotReady, got %s", diagnoses[0].Reason)
+	}
+
+	if diagnoses[0].ContainerName != "backend" {
+		t.Errorf("expected backend, got %s", diagnoses[0].ContainerName)
+	}
+
+	if diagnoses[0].PodName != "not-ready-pod" {
+		t.Errorf("expected not-ready-pod, got %s", diagnoses[0].PodName)
+	}
 }
