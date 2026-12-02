@@ -27,6 +27,13 @@ type SimpleAppStatus struct {
 	Conditions         []metav1.Condition `json:"conditions,omitempty"`
 }
 
+type WorkloadDiagnosis struct {
+	PodName       string `json:"podName"`
+	ContainerName string `json:"containerName,omitempty"`
+	Reason        string `json:"reason"`
+	Message       string `json:"message,omitempty"`
+}
+
 func (in *SimpleApp) DeepCopyObject() runtime.Object {
 	if in == nil {
 		return nil
