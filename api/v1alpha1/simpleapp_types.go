@@ -22,9 +22,10 @@ type SimpleApp struct {
 
 // SimpleAppStatus this field will maintain the status and version of SimpleApp
 type SimpleAppStatus struct {
-	ReadyReplicas      int32              `json:"readyReplicas,omitempty"`
-	ObservedGeneration int64              `json:"observedGeneration,omitempty"`
-	Conditions         []metav1.Condition `json:"conditions,omitempty"`
+	ReadyReplicas      int32               `json:"readyReplicas,omitempty"`
+	ObservedGeneration int64               `json:"observedGeneration,omitempty"`
+	Conditions         []metav1.Condition  `json:"conditions,omitempty"`
+	Diagnosis          []WorkloadDiagnosis `json:"diagnostics,omitempty"`
 }
 
 type WorkloadDiagnosis struct {
