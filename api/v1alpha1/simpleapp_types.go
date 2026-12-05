@@ -25,7 +25,7 @@ type SimpleAppStatus struct {
 	ReadyReplicas      int32               `json:"readyReplicas,omitempty"`
 	ObservedGeneration int64               `json:"observedGeneration,omitempty"`
 	Conditions         []metav1.Condition  `json:"conditions,omitempty"`
-	Diagnosis          []WorkloadDiagnosis `json:"diagnostics,omitempty"`
+	Diagnostics        []WorkloadDiagnosis `json:"diagnostics,omitempty"`
 }
 
 type WorkloadDiagnosis struct {
