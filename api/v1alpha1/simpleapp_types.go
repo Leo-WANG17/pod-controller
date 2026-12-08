@@ -58,6 +58,19 @@ func (in *SimpleApp) DeepCopyInto(out *SimpleApp) {
 				&out.Status.Conditions[i])
 		}
 	}
+
+	// Independent copy will not impact original object
+	if in.Status.Diagnostics != nil {
+		out.Status.Diagnostics = make(
+			[]WorkloadDiagnosis,
+			len(in.Status.Diagnostics),
+		)
+
+		copy(
+			out.Status.Diagnostics,
+			in.Status.Diagnostics,
+		)
+	}
 }
 
 func (in *SimpleApp) DeepCopy() *SimpleApp {

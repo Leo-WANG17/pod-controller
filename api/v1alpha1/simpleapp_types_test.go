@@ -127,6 +127,28 @@ func TestSimpleAppListDeepCopy(t *testing.T) {
 	}
 }
 
+// Verify that modified Diagnosis will not impact original SimpleApp object
+func TestSimpleAppDiagnosisDeepCopy(t *testing.T) {
+	original := &SimpleApp{
+		Status: SimpleAppStatus{
+			Diagnostics: []WorkloadDiagnosis{
+				{
+					PodName: "pod-a",
+					Reason:  "CrashLoopBackOff",
+				},
+			},
+		},
+	}
+
+	copied := original.DeepCopy()
+
+	copied.Status.Diagnostics[0].Reason = "ImagePullBackOff"
+
+	if original.Status.Diagnostics[0].Reason != "CrashLoopBackOff" {
+		t.Fatalf("original diagnostics modified after DeepCopy")
+	}
+}
+
 // Nil Receiver
 func TestSimpleAppDeepCopyNil(t *testing.T) {
 	var app *SimpleApp
