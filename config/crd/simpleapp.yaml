@@ -93,4 +93,24 @@ spec:
                         type: string
                         format: date-time
 
+                diagnostics:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - podName
+                      - reason
+                    properties:
+                      podName:
+                        type: string
+
+                      containerName:
+                        type: string
+
+                      reason:
+                        type: string
+
+                      message:
+                        type: string
+
 
