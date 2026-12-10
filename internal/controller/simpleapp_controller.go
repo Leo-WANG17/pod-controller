@@ -21,6 +21,13 @@ type SimpleAppReconciler struct {
 	Scheme *runtime.Scheme
 }
 
+func (r *SimpleAppReconciler) collectDiagnostics(
+	ctx context.Context,
+	deployment *appsv1.Deployment,
+) ([]cloudv1alpha1.WorkloadDiagnosis, error) {
+	// TODO
+}
+
 // Reconcile the reconciler of SimpleApp
 func (r *SimpleAppReconciler) Reconcile(
 	ctx context.Context,
