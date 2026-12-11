@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	cloudv1alpha1 "github.com/Leo-WANG17/pod-controller/api/v1alpha1"
+	"github.com/Leo-WANG17/pod-controller/internal/workload"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -25,7 +26,40 @@ func (r *SimpleAppReconciler) collectDiagnostics(
 	ctx context.Context,
 	deployment *appsv1.Deployment,
 ) ([]cloudv1alpha1.WorkloadDiagnosis, error) {
-	// TODO
+	// Call workload.ListDeploymentPods()
+	pods, err := workload.ListDeploymentPods(ctx, r.Client, deployment)
+
+	if err != nil {
+		return nil, err
+	}
+
+	// Declare a slice of WorkloadDiagnosis.
+	var results []cloudv1alpha1.WorkloadDiagnosis
+
+	// Iterate over the returned Pods.
+	// Call workload.DiagnosePod() for each Pod.
+	for _, pod := range pods {
+		podDiagnosis := workload.DiagnosePod(&pod)
+
+		// Iterate over the diagnoses of the current Pod.
+		for _, result := range podDiagnosis {
+			// Map PodDiagnosis to WorkloadDiagnosis
+			// and append it to the result slice.
+			var diagnosis cloudv1alpha1.WorkloadDiagnosis
+
+			diagnosis = cloudv1alpha1.WorkloadDiagnosis{
+				PodName:       result.PodName,
+				ContainerName: result.ContainerName,
+				Reason:        result.Reason,
+				Message:       result.Message,
+			}
+
+			results = append(results, diagnosis)
+		}
+	}
+
+	// Return the aggregated diagnostics.
+	return results, nil
 }
 
 // Reconcile the reconciler of SimpleApp
