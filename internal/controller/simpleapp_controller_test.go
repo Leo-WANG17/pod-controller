@@ -836,3 +836,35 @@ func TestReconcileReadyCondition(t *testing.T) {
 		})
 	}
 }
+
+func TestCollectDiagnostics(t *testing.T) {
+	// TODO 1:
+	// Create and register Scheme.
+
+	// TODO 2:
+	// Construct target Deployment.
+
+	// TODO 3:
+	// Construct owned ReplicaSet.
+
+	// TODO 4:
+	// Construct healthy Pod.
+
+	// TODO 5:
+	// Construct Pod with CrashLoopBackOff.
+
+	// TODO 6:
+	// Construct Pod with multiple diagnoses.
+
+	// TODO 7:
+	// Build Fake Client with all objects.
+
+	// TODO 8:
+	// Initialize SimpleAppReconciler.
+
+	// TODO 9:
+	// Call collectDiagnostics().
+
+	// TODO 10:
+	// Verify aggregated results and mapped fields.
+}
