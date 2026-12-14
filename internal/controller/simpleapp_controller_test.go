@@ -6,6 +6,7 @@ import (
 
 	cloudv1alpha1 "github.com/Leo-WANG17/pod-controller/api/v1alpha1"
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -838,22 +839,53 @@ func TestReconcileReadyCondition(t *testing.T) {
 }
 
 func TestCollectDiagnostics(t *testing.T) {
-	// TODO 1:
 	// Create and register Scheme.
+	scheme := runtime.NewScheme()
 
-	// TODO 2:
+	if err := clientgoscheme.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := cloudv1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+
 	// Construct target Deployment.
+	testDeployment := &appsv1.Deployment{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "my-app",
+			Namespace: "default",
+			UID:       types.UID("deployment-123"),
+		},
+	}
 
-	// TODO 3:
 	// Construct owned ReplicaSet.
+	testReplicaSet := &appsv1.ReplicaSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "my-app-rs",
+			Namespace: "default",
+			UID:       types.UID("replicaset-123"),
+			OwnerReferences: []metav1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "Deployment",
+					Name:       testDeployment.Name,
+					UID:        testDeployment.UID,
+					Controller: ptr.To(true),
+				},
+			},
+		},
+	}
 
-	// TODO 4:
 	// Construct healthy Pod.
+	testPodA := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "test-a",
+		},
+	}
 
-	// TODO 5:
 	// Construct Pod with CrashLoopBackOff.
 
-	// TODO 6:
 	// Construct Pod with multiple diagnoses.
 
 	// TODO 7:
