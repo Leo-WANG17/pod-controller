@@ -857,6 +857,13 @@ func TestCollectDiagnostics(t *testing.T) {
 			Namespace: "default",
 			UID:       types.UID("deployment-123"),
 		},
+		Spec: appsv1.DeploymentSpec{
+			Selector: &metav1.LabelSelector{
+				MatchLabels: map[string]string{
+					"app": "my-app",
+				},
+			},
+		},
 	}
 
 	// Construct owned ReplicaSet.
@@ -874,29 +881,228 @@ func TestCollectDiagnostics(t *testing.T) {
 					Controller: ptr.To(true),
 				},
 			},
+			Labels: map[string]string{
+				"app": "my-app",
+			},
 		},
 	}
 
 	// Construct healthy Pod.
 	testPodA := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
-			Name: "test-a",
+			Name:      "test-a",
+			Namespace: testDeployment.Namespace,
+			OwnerReferences: []metav1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "ReplicaSet",
+					Name:       testReplicaSet.Name,
+					UID:        testReplicaSet.UID,
+					Controller: ptr.To(true),
+				},
+			},
+			Labels: map[string]string{
+				"app": "my-app",
+			},
+		},
+		Status: corev1.PodStatus{
+			Phase: corev1.PodRunning,
+			ContainerStatuses: []corev1.ContainerStatus{
+				{
+					Name:  "test-a",
+					Ready: true,
+					State: corev1.ContainerState{
+						Running: &corev1.ContainerStateRunning{},
+					},
+				},
+			},
 		},
 	}
 
 	// Construct Pod with CrashLoopBackOff.
+	testPodB := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-b",
+			Namespace: testDeployment.Namespace,
+			OwnerReferences: []metav1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "ReplicaSet",
+					Name:       testReplicaSet.Name,
+					UID:        testReplicaSet.UID,
+					Controller: ptr.To(true),
+				},
+			},
+			Labels: map[string]string{
+				"app": "my-app",
+			},
+		},
+		Status: corev1.PodStatus{
+			Phase: corev1.PodRunning,
+			ContainerStatuses: []corev1.ContainerStatus{
+				{
+					Name:  "test-b",
+					Ready: false,
+					State: corev1.ContainerState{
+						Waiting: &corev1.ContainerStateWaiting{
+							Reason:  "CrashLoopBackOff",
+							Message: "Back-off restarting failed container test-b",
+						},
+					},
+					RestartCount: 5,
+				},
+			},
+		},
+	}
 
 	// Construct Pod with multiple diagnoses.
+	testPodC := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-c",
+			Namespace: testDeployment.Namespace,
+			OwnerReferences: []metav1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "ReplicaSet",
+					Name:       testReplicaSet.Name,
+					UID:        testReplicaSet.UID,
+					Controller: ptr.To(true),
+				},
+			},
+			Labels: map[string]string{
+				"app": "my-app",
+			},
+		},
+		Status: corev1.PodStatus{
+			Phase: corev1.PodRunning,
+			ContainerStatuses: []corev1.ContainerStatus{
+				{
+					Name:  "test-diagnosis-a",
+					Ready: false,
+					State: corev1.ContainerState{
+						Waiting: &corev1.ContainerStateWaiting{
+							Reason:  "ImagePullBackOff",
+							Message: "Back-off pulling image for container test-diagnosis-a",
+						},
+					},
+				},
+				{
+					Name:  "test-diagnosis-b",
+					Ready: false,
+					State: corev1.ContainerState{
+						Waiting: &corev1.ContainerStateWaiting{
+							Reason:  "CrashLoopBackOff",
+							Message: "Back-off restarting failed container test-diagnosis-b",
+						},
+					},
+				},
+			},
+		},
+	}
 
-	// TODO 7:
 	// Build Fake Client with all objects.
+	fakeClient := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(testDeployment,
+			testReplicaSet,
+			testPodA,
+			testPodB,
+			testPodC,
+		).
+		Build()
 
-	// TODO 8:
 	// Initialize SimpleAppReconciler.
+	reconciler := &SimpleAppReconciler{
+		Client: fakeClient,
+		Scheme: scheme,
+	}
 
-	// TODO 9:
 	// Call collectDiagnostics().
+	result, err := reconciler.collectDiagnostics(
+		context.Background(),
+		testDeployment,
+	)
 
-	// TODO 10:
+	if err != nil {
+		t.Fatalf("collectDiagnostics() returned unexpected error: %v", err)
+	}
+
 	// Verify aggregated results and mapped fields.
+	expectedCount := 3
+	actualCount := len(result)
+
+	if actualCount != expectedCount {
+		t.Fatalf("unexpected diagnosis count: want %d, got %d",
+			expectedCount, actualCount)
+	}
+
+	// Order-independent Assertions
+	type diagnosisKey struct {
+		PodName       string
+		ContainerName string
+		Reason        string
+		Message       string
+	}
+
+	expected := map[diagnosisKey]int{
+		diagnosisKey{
+			PodName:       "test-b",
+			ContainerName: "test-b",
+			Reason:        "CrashLoopBackOff",
+			Message:       "Back-off restarting failed container test-b",
+		}: 1,
+		diagnosisKey{
+			PodName:       "test-c",
+			ContainerName: "test-diagnosis-a",
+			Reason:        "ImagePullBackOff",
+			Message:       "Back-off pulling image for container test-diagnosis-a",
+		}: 1,
+		diagnosisKey{
+			PodName:       "test-c",
+			ContainerName: "test-diagnosis-b",
+			Reason:        "CrashLoopBackOff",
+			Message:       "Back-off restarting failed container test-diagnosis-b",
+		}: 1,
+	}
+
+	actual := make(map[diagnosisKey]int)
+
+	for _, diagnosis := range result {
+		key := diagnosisKey{
+			PodName:       diagnosis.PodName,
+			ContainerName: diagnosis.ContainerName,
+			Reason:        diagnosis.Reason,
+			Message:       diagnosis.Message,
+		}
+
+		actual[key]++
+	}
+
+	// Compare expected and actual diagnoses.
+	// Check map lengths
+	if len(expected) != len(actual) {
+		t.Fatalf("unexpected number of unique diagnoses: want %d, got %d",
+			len(expected), len(actual))
+	}
+
+	// Verify expected diagnoses
+	for key, expectedFrequency := range expected {
+		actualFrequency, exists := actual[key]
+
+		// Verify key existence.
+		if !exists {
+			t.Errorf("missing expected diagnosis: %+v", key)
+			continue
+		}
+
+		// Verify frequency equality.
+		if actualFrequency != expectedFrequency {
+			t.Errorf(
+				"unexpected frequency for diagnosis %+v: want %d, got %d",
+				key,
+				expectedFrequency,
+				actualFrequency,
+			)
+		}
+	}
 }
