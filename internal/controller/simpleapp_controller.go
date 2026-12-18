@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"sort"
 
 	cloudv1alpha1 "github.com/Leo-WANG17/pod-controller/api/v1alpha1"
 	"github.com/Leo-WANG17/pod-controller/internal/workload"
@@ -60,6 +61,18 @@ func (r *SimpleAppReconciler) collectDiagnostics(
 
 	// Return the aggregated diagnostics.
 	return results, nil
+}
+
+func sortDiagnostics(diagnostics []cloudv1alpha1.WorkloadDiagnosis) {
+	sort.Slice(diagnostics, func(i, j int) bool {
+		// Compare PodName.
+
+		// Compare ContainerName.
+
+		// Compare Reason.
+
+		// Compare Message.
+	})
 }
 
 // Reconcile the reconciler of SimpleApp
