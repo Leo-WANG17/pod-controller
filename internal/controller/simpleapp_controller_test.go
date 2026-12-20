@@ -1106,3 +1106,8 @@ func TestCollectDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+// Unit test - func SortDiagnostics
+func TestSortDiagnostics(t *testing.T) {
+	
+}

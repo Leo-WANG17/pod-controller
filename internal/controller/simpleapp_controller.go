@@ -66,12 +66,22 @@ func (r *SimpleAppReconciler) collectDiagnostics(
 func sortDiagnostics(diagnostics []cloudv1alpha1.WorkloadDiagnosis) {
 	sort.Slice(diagnostics, func(i, j int) bool {
 		// Compare PodName.
+		if diagnostics[i].PodName != diagnostics[j].PodName {
+			return diagnostics[i].PodName < diagnostics[j].PodName
+		}
 
 		// Compare ContainerName.
+		if diagnostics[i].ContainerName != diagnostics[j].ContainerName {
+			return diagnostics[i].ContainerName < diagnostics[j].ContainerName
+		}
 
 		// Compare Reason.
+		if diagnostics[i].Reason != diagnostics[j].Reason {
+			return diagnostics[i].Reason < diagnostics[j].Reason
+		}
 
 		// Compare Message.
+		return diagnostics[i].Message < diagnostics[j].Message
 	})
 }
 
