@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	cloudv1alpha1 "github.com/Leo-WANG17/pod-controller/api/v1alpha1"
@@ -1109,5 +1110,309 @@ func TestCollectDiagnostics(t *testing.T) {
 
 // Unit test - func SortDiagnostics
 func TestSortDiagnostics(t *testing.T) {
-	
+	tests := []struct {
+		name     string
+		input    []cloudv1alpha1.WorkloadDiagnosis
+		expected []cloudv1alpha1.WorkloadDiagnosis
+	}{
+		// Test Cast - 1
+		{
+			name: "sort by pod name",
+			input: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "pod-c",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "redis",
+					Reason:        "ImagePullBackOff",
+					Message:       "",
+				},
+				{
+					PodName:       "pod-b",
+					ContainerName: "nginx",
+					Reason:        "OOMKilled",
+					Message:       "",
+				},
+			},
+			expected: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "pod-a",
+					ContainerName: "redis",
+					Reason:        "ImagePullBackOff",
+					Message:       "",
+				},
+				{
+					PodName:       "pod-b",
+					ContainerName: "nginx",
+					Reason:        "OOMKilled",
+					Message:       "",
+				},
+				{
+					PodName:       "pod-c",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "",
+				},
+			},
+		},
+		// Test Cast - 2
+		{
+			name: "sort by container name",
+			input: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "pod-a",
+					ContainerName: "redis",
+					Reason:        "CrashLoopBackOff",
+					Message:       "",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "ImagePullBackOff",
+					Message:       "",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "backend",
+					Reason:        "OOMKilled",
+					Message:       "",
+				},
+			},
+			expected: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "pod-a",
+					ContainerName: "backend",
+					Reason:        "OOMKilled",
+					Message:       "",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "ImagePullBackOff",
+					Message:       "",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "redis",
+					Reason:        "CrashLoopBackOff",
+					Message:       "",
+				},
+			},
+		},
+		// Test Cast - 3
+		{
+			name: "sort by reason",
+			input: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "OOMKilled",
+					Message:       "",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "ImagePullBackOff",
+					Message:       "",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "",
+				},
+			},
+			expected: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "ImagePullBackOff",
+					Message:       "",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "OOMKilled",
+					Message:       "",
+				},
+			},
+		},
+		// Test Cast - 4
+		{
+			name: "sort by message",
+			input: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error C",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error A",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error B",
+				},
+			},
+			expected: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error A",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error B",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error C",
+				},
+			},
+		},
+		// Identical Diagnoses
+		{
+			name: "identical diagnoses",
+			input: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error A",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error A",
+				},
+			},
+			expected: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error A",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error A",
+				},
+			},
+		},
+		// Empty slice
+		{
+			name:     "empty diagnostics",
+			input:    []cloudv1alpha1.WorkloadDiagnosis{},
+			expected: []cloudv1alpha1.WorkloadDiagnosis{},
+		},
+		// Nil slice
+		{
+			name:     "nil diagnostics",
+			input:    nil,
+			expected: nil,
+		},
+		// Mixed-field Priority
+		{
+			name: "sort by multiple field priorities",
+			input: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "pod-b",
+					ContainerName: "backend",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error A",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "redis",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error A",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "ImagePullBackOff",
+					Message:       "Error A",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error B",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error A",
+				},
+			},
+			expected: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error A",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error B",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "nginx",
+					Reason:        "ImagePullBackOff",
+					Message:       "Error A",
+				},
+				{
+					PodName:       "pod-a",
+					ContainerName: "redis",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error A",
+				},
+				{
+					PodName:       "pod-b",
+					ContainerName: "backend",
+					Reason:        "CrashLoopBackOff",
+					Message:       "Error A",
+				},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sortDiagnostics(tt.input)
+
+			if !reflect.DeepEqual(tt.input, tt.expected) {
+				t.Errorf("sortDiagnostics() = %v, want %v", tt.input, tt.expected)
+			}
+		})
+	}
+
 }
