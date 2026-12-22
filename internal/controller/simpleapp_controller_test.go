@@ -1416,3 +1416,17 @@ func TestSortDiagnostics(t *testing.T) {
 	}
 
 }
+
+// Unit test - Reconcile diagnostics
+func TestReconcileDiagnostics(t *testing.T) {
+	// Create and register Scheme.
+	scheme := runtime.NewScheme()
+
+	if err := clientgoscheme.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := cloudv1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+}

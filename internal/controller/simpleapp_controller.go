@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 
 	cloudv1alpha1 "github.com/Leo-WANG17/pod-controller/api/v1alpha1"
@@ -58,6 +59,8 @@ func (r *SimpleAppReconciler) collectDiagnostics(
 			results = append(results, diagnosis)
 		}
 	}
+	// Sort all collected diagnostics.
+	sortDiagnostics(results)
 
 	// Return the aggregated diagnostics.
 	return results, nil
@@ -315,6 +318,28 @@ func (r *SimpleAppReconciler) Reconcile(
 	}
 
 	if meta.SetStatusCondition(&app.Status.Conditions, condition) {
+		statusChanged = true
+	}
+
+	// Synchronize Diagnostics.
+	// Collect current diagnostics.
+	// Handle collection error.
+	currentDiagnostics, err := r.collectDiagnostics(
+		ctx,
+		&existing,
+	)
+
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+
+	// Compare old and new diagnostics.
+	oldDiagnostics := app.Status.Diagnostics
+
+	// Modify Status and change flag if necessary.
+	if !slices.Equal(currentDiagnostics, oldDiagnostics) {
+		app.Status.Diagnostics = currentDiagnostics
+
 		statusChanged = true
 	}
 
