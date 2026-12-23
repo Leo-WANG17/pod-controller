@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"reflect"
+	"slices"
 	"testing"
 
 	cloudv1alpha1 "github.com/Leo-WANG17/pod-controller/api/v1alpha1"
@@ -293,6 +294,7 @@ func TestReconcileUpdatesDeployment(t *testing.T) {
 	// Actual replicas: 5
 	// Actual image: nginx:lastest
 	deployment := describedDeployment(app)
+	deployment.UID = types.UID("deployment-123")
 	deployment.Spec.Replicas = ptr.To(int32(5))
 	deployment.Spec.Template.Spec.Containers[0].Image = "redis:latest"
 
@@ -328,7 +330,7 @@ func TestReconcileUpdatesDeployment(t *testing.T) {
 			},
 		},
 	); err != nil {
-		t.Fatal("Reconcile failed")
+		t.Fatalf("Reconcile failed: %v", err)
 	}
 
 	// Retrieve the updated Deployment.
@@ -727,6 +729,7 @@ func TestReconcileReadyCondition(t *testing.T) {
 
 			// Create an existing Deployment
 			deployment := describedDeployment(app)
+			deployment.UID = types.UID("deployment-123")
 
 			// Set correct OwnerReference
 			if err := controllerutil.SetControllerReference(
@@ -1429,4 +1432,173 @@ func TestReconcileDiagnostics(t *testing.T) {
 	if err := cloudv1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
+
+	// Construct SimpleApp
+	testApp := &cloudv1alpha1.SimpleApp{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:       "my-app",
+			Namespace:  "default",
+			UID:        "simpleapp-123",
+			Generation: 1,
+		},
+		Spec: cloudv1alpha1.SimpleAppSpec{
+			Replicas: 1,
+			Image:    "nginx:latest",
+		},
+		Status: cloudv1alpha1.SimpleAppStatus{
+			Diagnostics: nil,
+		},
+	}
+
+	// Construct Deployment
+	testDeployment := describedDeployment(testApp)
+
+	testDeployment.UID = "deployment-123"
+	testDeployment.Generation = 1
+	testDeployment.Status.ObservedGeneration = 1
+	testDeployment.OwnerReferences = []metav1.OwnerReference{
+		{
+			APIVersion: cloudv1alpha1.GroupVersion.String(),
+			Kind:       "SimpleApp",
+			Name:       testApp.Name,
+			UID:        testApp.UID,
+			Controller: ptr.To(true),
+		},
+	}
+
+	// Construct ReplicaSet
+	testReplicaSet := &appsv1.ReplicaSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "my-app-rs",
+			Namespace: testDeployment.Namespace,
+			UID:       "replicaset-123",
+			OwnerReferences: []metav1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "Deployment",
+					Name:       testDeployment.Name,
+					UID:        testDeployment.UID,
+					Controller: ptr.To(true),
+				},
+			},
+			Labels: map[string]string{
+				"app": "my-app",
+			},
+		},
+	}
+
+	// Construct unhealthy Pod
+	testPod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-pod",
+			Namespace: testDeployment.Namespace,
+			UID:       "test-pod-123",
+			OwnerReferences: []metav1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "ReplicaSet",
+					Name:       testReplicaSet.Name,
+					UID:        testReplicaSet.UID,
+					Controller: ptr.To(true),
+				},
+			},
+			Labels: map[string]string{
+				"app": "my-app",
+			},
+		},
+		Status: corev1.PodStatus{
+			Phase: corev1.PodRunning,
+			ContainerStatuses: []corev1.ContainerStatus{
+				{
+					Name:  "test-diagnosis-a",
+					Ready: false,
+					State: corev1.ContainerState{
+						Waiting: &corev1.ContainerStateWaiting{
+							Reason:  "ImagePullBackOff",
+							Message: "Back-off pulling image for container test-diagnosis-a",
+						},
+					},
+				},
+				{
+					Name:  "test-diagnosis-b",
+					Ready: false,
+					State: corev1.ContainerState{
+						Waiting: &corev1.ContainerStateWaiting{
+							Reason:  "CrashLoopBackOff",
+							Message: "Back-off restarting failed container test-diagnosis-b",
+						},
+					},
+				},
+				{
+					Name:  "test-diagnosis-c",
+					Ready: true,
+					State: corev1.ContainerState{
+						Running: &corev1.ContainerStateRunning{},
+					},
+				},
+			},
+		},
+	}
+
+	// Initialize Fake Client
+	fakeClient := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(testApp, testDeployment, testReplicaSet, testPod).
+		WithStatusSubresource(&cloudv1alpha1.SimpleApp{}).
+		Build()
+
+	// Execute Reconcile
+	reconciler := &SimpleAppReconciler{
+		Client: fakeClient,
+		Scheme: scheme,
+	}
+
+	req := ctrl.Request{
+		NamespacedName: types.NamespacedName{
+			Namespace: testApp.Namespace,
+			Name:      testApp.Name,
+		},
+	}
+
+	_, err := reconciler.Reconcile(
+		context.Background(),
+		req,
+	)
+
+	if err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+
+	var updatedApp cloudv1alpha1.SimpleApp
+
+	if err := fakeClient.Get(
+		context.Background(),
+		req.NamespacedName,
+		&updatedApp,
+	); err != nil {
+		t.Fatalf("get: %v", err)
+	}
+
+	// Construct Expected Diagnostics
+	expected := []cloudv1alpha1.WorkloadDiagnosis{
+		{
+			PodName:       "test-pod",
+			ContainerName: "test-diagnosis-a",
+			Reason:        "ImagePullBackOff",
+			Message:       "Back-off pulling image for container test-diagnosis-a",
+		},
+		{
+			PodName:       "test-pod",
+			ContainerName: "test-diagnosis-b",
+			Reason:        "CrashLoopBackOff",
+			Message:       "Back-off restarting failed container test-diagnosis-b",
+		},
+	}
+
+	actual := updatedApp.Status.Diagnostics
+
+	if !slices.Equal(actual, expected) {
+		t.Errorf("unexpected diagnostics: want %+v, got %+v", expected, actual)
+	}
+
 }
