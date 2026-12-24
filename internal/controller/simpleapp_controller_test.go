@@ -1601,4 +1601,62 @@ func TestReconcileDiagnostics(t *testing.T) {
 		t.Errorf("unexpected diagnostics: want %+v, got %+v", expected, actual)
 	}
 
+	// State Transition Testing
+	var currentPod corev1.Pod
+
+	reqPod := ctrl.Request{
+		NamespacedName: types.NamespacedName{
+			Namespace: testPod.Namespace,
+			Name:      testPod.Name,
+		},
+	}
+
+	if err := fakeClient.Get(
+		context.Background(),
+		reqPod.NamespacedName,
+		&currentPod,
+	); err != nil {
+		t.Fatalf("get: %v", err)
+	}
+
+	// Simulate Pod Recovery
+	for i := range currentPod.Status.ContainerStatuses {
+		currentStatus := &currentPod.Status.ContainerStatuses[i]
+
+		if currentStatus.Ready == false {
+			currentStatus.Ready = true
+			currentStatus.State.Waiting = nil
+			currentStatus.State.Terminated = nil
+			currentStatus.State.Running = &corev1.ContainerStateRunning{}
+		}
+	}
+
+	// update state
+	if err := fakeClient.Status().Update(
+		context.Background(),
+		&currentPod,
+	); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+
+	_, err = reconciler.Reconcile(context.Background(), req)
+	if err != nil {
+		t.Fatalf("second reconcile failed: %v", err)
+	}
+
+	var recoveredApp cloudv1alpha1.SimpleApp
+
+	// Retrieve the recovered SimpleApp.
+	if err := fakeClient.Get(
+		context.Background(),
+		req.NamespacedName,
+		&recoveredApp,
+	); err != nil {
+		t.Fatalf("get: %v", err)
+	}
+
+	// Verify that all diagnostics have been cleared.
+	if len(recoveredApp.Status.Diagnostics) != 0 {
+		t.Fatalf("unexpected diagnostics: want empty, got %+v", recoveredApp.Status.Diagnostics)
+	}
 }
