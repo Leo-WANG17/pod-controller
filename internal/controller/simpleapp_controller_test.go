@@ -16,7 +16,9 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
@@ -1540,11 +1542,36 @@ func TestReconcileDiagnostics(t *testing.T) {
 		},
 	}
 
+	// Initialize Status Update Counter.
+	statusUpdateCount := 0
+
 	// Initialize Fake Client
 	fakeClient := fake.NewClientBuilder().
 		WithScheme(scheme).
 		WithObjects(testApp, testDeployment, testReplicaSet, testPod).
 		WithStatusSubresource(&cloudv1alpha1.SimpleApp{}).
+		// Initialize Client Interceptor
+		WithInterceptorFuncs(interceptor.Funcs{
+			SubResourceUpdate: func(
+				ctx context.Context,
+				c client.Client,
+				subResourceName string,
+				obj client.Object,
+				opts ...client.SubResourceUpdateOption,
+			) error {
+				// Check the subresource name.
+				if subResourceName == "status" {
+					// Check whether obj is a SimpleApp.
+					if _, ok := obj.(*cloudv1alpha1.SimpleApp); ok {
+						// Increment statusUpdateCount if both conditions match.
+						statusUpdateCount++
+					}
+				}
+
+				// Forward the original request.
+				return c.SubResource(subResourceName).Update(ctx, obj, opts...)
+			},
+		}).
 		Build()
 
 	// Execute Reconcile
@@ -1597,8 +1624,13 @@ func TestReconcileDiagnostics(t *testing.T) {
 
 	actual := updatedApp.Status.Diagnostics
 
+	// Verify the first status update count.
+	if statusUpdateCount != 1 {
+		t.Fatalf("expected 1 status update, got %d", statusUpdateCount)
+	}
+
 	if !slices.Equal(actual, expected) {
-		t.Errorf("unexpected diagnostics: want %+v, got %+v", expected, actual)
+		t.Fatalf("unexpected diagnostics: want %+v, got %+v", expected, actual)
 	}
 
 	// State Transition Testing
@@ -1617,6 +1649,18 @@ func TestReconcileDiagnostics(t *testing.T) {
 		&currentPod,
 	); err != nil {
 		t.Fatalf("get: %v", err)
+	}
+
+	// Reconcile again without changing any resource.
+	_, err = reconciler.Reconcile(context.Background(), req)
+
+	if err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	// Verify no additional status update occurred.
+	if statusUpdateCount != 1 {
+		t.Fatalf("unexpected status update count after second reconcile: want 1, got %d",
+			statusUpdateCount)
 	}
 
 	// Simulate Pod Recovery
@@ -1659,4 +1703,22 @@ func TestReconcileDiagnostics(t *testing.T) {
 	if len(recoveredApp.Status.Diagnostics) != 0 {
 		t.Fatalf("unexpected diagnostics: want empty, got %+v", recoveredApp.Status.Diagnostics)
 	}
+
+	// Verify the recovery status update count.
+	if statusUpdateCount != 2 {
+		t.Fatalf("expected 2 status update, got %d", statusUpdateCount)
+	}
+
+	// Reconcile again after workload recovery.
+	_, err = reconciler.Reconcile(context.Background(), req)
+
+	if err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+
+	// Verify no additional status update occurred.
+	if statusUpdateCount != 2 {
+		t.Fatalf("expected no change, got %d", statusUpdateCount)
+	}
+
 }
