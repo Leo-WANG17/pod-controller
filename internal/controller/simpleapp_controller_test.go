@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -1721,4 +1722,179 @@ func TestReconcileDiagnostics(t *testing.T) {
 		t.Fatalf("expected no change, got %d", statusUpdateCount)
 	}
 
+}
+
+// Unit test - Error Injection & Controller Reliability
+func TestReconcileDiagnosticsCollectionError(t *testing.T) {
+	// Create and register Scheme
+	scheme := runtime.NewScheme()
+
+	if err := clientgoscheme.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := cloudv1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+
+	// Construct SimpleApp
+	testApp := &cloudv1alpha1.SimpleApp{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:       "my-app",
+			Namespace:  "default",
+			UID:        "simpleapp-123",
+			Generation: 1,
+		},
+		Spec: cloudv1alpha1.SimpleAppSpec{
+			Replicas: 1,
+			Image:    "nginx:latest",
+		},
+		Status: cloudv1alpha1.SimpleAppStatus{
+			Diagnostics: []cloudv1alpha1.WorkloadDiagnosis{
+				{
+					PodName:       "test-pod",
+					ContainerName: "test-diagnosis-a",
+					Reason:        "ImagePullBackOff",
+					Message:       "Back-off pulling image for container test-diagnosis-a",
+				},
+			},
+		},
+	}
+
+	// Construct Deployment
+	testDeployment := describedDeployment(testApp)
+
+	testDeployment.UID = "deployment-123"
+	testDeployment.Generation = 1
+	testDeployment.Status.ObservedGeneration = 1
+	testDeployment.OwnerReferences = []metav1.OwnerReference{
+		{
+			APIVersion: cloudv1alpha1.GroupVersion.String(),
+			Kind:       "SimpleApp",
+			Name:       testApp.Name,
+			UID:        testApp.UID,
+			Controller: ptr.To(true),
+		},
+	}
+
+	// Construct ReplicaSet
+	testReplicaSet := &appsv1.ReplicaSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "my-app-rs",
+			Namespace: testDeployment.Namespace,
+			UID:       "replicaset-123",
+			OwnerReferences: []metav1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "Deployment",
+					Name:       testDeployment.Name,
+					UID:        testDeployment.UID,
+					Controller: ptr.To(true),
+				},
+			},
+			Labels: map[string]string{
+				"app": "my-app",
+			},
+		},
+	}
+
+	// Construct unhealthy Pod
+	testPod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "test-pod",
+			Namespace: testDeployment.Namespace,
+			UID:       "test-pod-123",
+			OwnerReferences: []metav1.OwnerReference{
+				{
+					APIVersion: "apps/v1",
+					Kind:       "ReplicaSet",
+					Name:       testReplicaSet.Name,
+					UID:        testReplicaSet.UID,
+					Controller: ptr.To(true),
+				},
+			},
+			Labels: map[string]string{
+				"app": "my-app",
+			},
+		},
+		Status: corev1.PodStatus{
+			Phase: corev1.PodRunning,
+			ContainerStatuses: []corev1.ContainerStatus{
+				{
+					Name:  "test-diagnosis-a",
+					Ready: false,
+					State: corev1.ContainerState{
+						Waiting: &corev1.ContainerStateWaiting{
+							Reason:  "ImagePullBackOff",
+							Message: "Back-off pulling image for container test-diagnosis-a",
+						},
+					},
+				},
+				{
+					Name:  "test-diagnosis-b",
+					Ready: false,
+					State: corev1.ContainerState{
+						Waiting: &corev1.ContainerStateWaiting{
+							Reason:  "CrashLoopBackOff",
+							Message: "Back-off restarting failed container test-diagnosis-b",
+						},
+					},
+				},
+				{
+					Name:  "test-diagnosis-c",
+					Ready: true,
+					State: corev1.ContainerState{
+						Running: &corev1.ContainerStateRunning{},
+					},
+				},
+			},
+		},
+	}
+
+	// Initialize Sentinel Error
+	injectedError := errors.New("simulated pod list failure")
+
+	// Initialize Status Update Counter.
+	statusUpdateCount := 0
+
+	// Initialize Fake Client
+	fakeClient := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(testApp, testDeployment, testReplicaSet, testPod).
+		WithStatusSubresource(&cloudv1alpha1.SimpleApp{}).
+		// Interceptor for Error injection
+		WithInterceptorFuncs(interceptor.Funcs{
+			List: func(
+				ctx context.Context,
+				c client.WithWatch,
+				list client.ObjectList,
+				opts ...client.ListOption,
+			) error {
+				// Check whether list is a PodList.
+
+				// Return injectedError if it is.
+
+				// Otherwise forward the request.
+			},
+		}).
+		// Initialize Client Interceptor
+		WithInterceptorFuncs(interceptor.Funcs{
+			SubResourceUpdate: func(
+				ctx context.Context,
+				c client.Client,
+				subResourceName string,
+
+				obj client.Object,
+				opts ...client.SubResourceUpdateOption,
+			) error {
+				if subResourceName == "status" {
+					if _, ok := obj.(*cloudv1alpha1.SimpleApp); ok {
+						// Increment statusUpdateCount if both conditions match.
+						statusUpdateCount++
+					}
+				}
+				return c.SubResource(subResourceName).Update(ctx, obj, opts...)
+			},
+		}).
+		Build()
 }
