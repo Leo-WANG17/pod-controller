@@ -1862,8 +1862,9 @@ func TestReconcileDiagnosticsCollectionError(t *testing.T) {
 		WithScheme(scheme).
 		WithObjects(testApp, testDeployment, testReplicaSet, testPod).
 		WithStatusSubresource(&cloudv1alpha1.SimpleApp{}).
-		// Interceptor for Error injection
+		// Initialize Client Interceptor
 		WithInterceptorFuncs(interceptor.Funcs{
+			// Interceptor for Error injection
 			List: func(
 				ctx context.Context,
 				c client.WithWatch,
@@ -1871,14 +1872,17 @@ func TestReconcileDiagnosticsCollectionError(t *testing.T) {
 				opts ...client.ListOption,
 			) error {
 				// Check whether list is a PodList.
+				_, ok := list.(*corev1.PodList)
 
 				// Return injectedError if it is.
+				if ok {
+					return injectedError
+				}
 
 				// Otherwise forward the request.
+				return c.List(ctx, list, opts...)
 			},
-		}).
-		// Initialize Client Interceptor
-		WithInterceptorFuncs(interceptor.Funcs{
+
 			SubResourceUpdate: func(
 				ctx context.Context,
 				c client.Client,
@@ -1897,4 +1901,48 @@ func TestReconcileDiagnosticsCollectionError(t *testing.T) {
 			},
 		}).
 		Build()
+
+	// Execute Reconcile
+	reconciler := &SimpleAppReconciler{
+		Scheme: scheme,
+		Client: fakeClient,
+	}
+
+	req := ctrl.Request{
+		NamespacedName: types.NamespacedName{
+			Namespace: testApp.Namespace,
+			Name:      testApp.Name,
+		},
+	}
+
+	_, err := reconciler.Reconcile(context.Background(), req)
+
+	if !errors.Is(err, injectedError) {
+		t.Fatalf("expected error %v, got %v", injectedError, err)
+	}
+
+	// Verify no status update was attempted.
+	if statusUpdateCount != 0 {
+		t.Fatalf("expected 0 change, got %d", statusUpdateCount)
+	}
+
+	// Retrieve the SimpleApp from the fake client.
+	var newApp cloudv1alpha1.SimpleApp
+
+	if err := fakeClient.Get(
+		context.Background(),
+		req.NamespacedName,
+		&newApp,
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	// Verify existing diagnostics remain unchanged.
+	oldDiagnostics := slices.Clone(testApp.Status.Diagnostics)
+	newDiagnostics := slices.Clone(newApp.Status.Diagnostics)
+
+	if !slices.Equal(oldDiagnostics, newDiagnostics) {
+		t.Fatalf("diagnostics unexpectedly changed: want %+v, got %+v",
+			oldDiagnostics, newDiagnostics)
+	}
 }
